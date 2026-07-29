@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Market - Panel de Administración</title>
+</head>
+<body>
+
+    <h1>Panel de Administración (CRUD Completo)</h1>
+    <p><a href="/index.html">Volver al Catálogo Público</a></p>
+
+    <hr>
+
+    <!-- NUEVA SECCIÓN: CREAR CATEGORÍA -->
+    <h2>1. Nueva Categoría</h2>
+    <label>Nombre de Categoría:</label>
+    <input type="text" id="nombreNuevaCategoria" placeholder="Ej: Bebidas">
+    <button onclick="crearCategoria()">Guardar Categoría</button>
+
+    <hr>
+
+    <!-- FORMULARIO PARA CREAR O EDITAR PRODUCTOS -->
+    <h2>2. Crear / Editar Producto</h2>
+    <input type="hidden" id="idProducto">
+    
+    <label>Nombre:</label>
+    <input type="text" id="nombreProducto"><br><br>
+
+    <label>Categoría:</label>
+    <select id="categoriaProducto">
+        <!-- Se llena automáticamente con JS -->
+    </select><br><br>
+
+    <label>Precio:</label>
+    <input type="number" id="precioProducto"><br><br>
+
+    <button onclick="guardarProducto()">Guardar Producto</button>
+    <button onclick="limpiarFormulario()">Cancelar / Nuevo</button>
+
+    <hr>
+
+    <h2>3. Inventario de Productos</h2>
+
+    <!-- Barra de Búsqueda del Admin -->
+    <div>
+        <label><strong>Buscar:</strong></label>
+        <input type="text" id="inputBusqueda" placeholder="Ej: Pan...">
+        <button onclick="ejecutarBusqueda()">Buscar</button>
+        <button onclick="limpiarBusqueda()">Mostrar Todos</button>
+    </div>
+    <br>
+
+    <!-- Tabla con Botones de Acción -->
+    <table border="1">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Nombre</th>
+                <th>Categoría</th>
+                <th>Precio</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody id="tablaProductos">
+        </tbody>
+    </table>
+
+    <!-- Controles de Paginación del Admin -->
+    <div style="margin-top: 15px;">
+        <button id="btnAnterior" onclick="cambiarPagina(-1)">Anterior</button>
+        <span id="infoPagina" style="margin: 0 15px;">Página 1</span>
+        <button id="btnSiguiente" onclick="cambiarPagina(1)">Siguiente</button>
+    </div>
+
+    <script>
+        const API_PRODUCTOS = '/productos';
+        const API_CATEGORIAS = '/categorias'; 
+        
+        let paginaActual = 0;
+        let busquedaActual = '';
+
+        // NUEVA FUNCIÓN: Envía la nueva categoría al backend
+        async function crearCategoria() {
+            const nombre = document.getElementById('nombreNuevaCategoria').value;
+
+            // Validación simple para que no envíen categorías vacías
+            if (!nombre.trim()) {
+                alert('El nombre de la categoría no puede estar vacío');
+                return;
+            }
+
+            try {
+                const respuesta = await fetch(API_CATEGORIAS, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ nombre: nombre })
+                });
+
+                if (respuesta.ok) {
+                    alert('Categoría creada exitosamente');
+                    document.getElementById('nombreNuevaCategoria').value = ''; // Limpiar la cajita
+                    
+                    // ¡LA MAGIA!: Volvemos a cargar las categorías para que aparezca en el <select> inmediatamente
+                    cargarCategorias(); 
+                } else {
+                    alert('Error al crear la categoría. Verifica la consola para más detalles.');
+                }
+            } catch (error) {
+                console.error("Error al crear categoría:", error);
+            }
+        }
+
+        // CARGAR CATEGORÍAS EN EL SELECT
+        async function cargarCategorias() {
+            const respuesta = await fetch(API_CATEGORIAS);
+            const categorias = await respuesta.json();
+            
+            const select = document.getElementById('categoriaProducto');
+            select.innerHTML = '';
+
+            categorias.forEach(cat => {
+                select.innerHTML += `<option value="${cat.id}">[ID: ${cat.id}] ${cat.nombre}</option>`;
+            });
+        }
+
+        // OBTENER Y LISTAR PRODUCTOS (Paginación)
+        async function obtenerYListar() {
+            try {
+                let urlFinal = `${API_PRODUCTOS}?page=${paginaActual}&size=5`;
+                if (busquedaActual !== '') {
+                    urlFinal += `&buscar=${encodeURIComponent(busquedaActual)}`;
+                }
+
+                const respuesta = await fetch(urlFinal);
+                const datos = await respuesta.json(); 
+                
+                const productos = datos.content; 
+                
+                const tabla = document.getElementById('tablaProductos');
+                tabla.innerHTML = ''; 
+
+                productos.forEach(p => {
+                    const fila = `
+                        <tr>
+                            <td>${p.id}</td>
+                            <td>${p.nombre}</td>
+                            <td>${p.categoriaNombre || 'Sin categoría'}</td>
+                            <td>$${p.precio}</td>
+                            <td>
+                                <button onclick="cargarParaEditar(${p.id}, '${p.nombre}', ${p.categoriaId}, ${p.precio})">Editar</button>
+                                <button onclick="eliminarProducto(${p.id})">Eliminar</button>
+                            </td>
+                        </tr>
+                    `;
+                    tabla.innerHTML += fila;
+                });
+
+                document.getElementById('infoPagina').innerText = `Página ${paginaActual + 1} de ${datos.totalPages || 1}`;
+                document.getElementById('btnAnterior').disabled = datos.first;
+                document.getElementById('btnSiguiente').disabled = datos.last;
+
+            } catch (error) {
+                console.error("Error al obtener productos:", error);
+            }
+        }
+
+        // FUNCIONES DE BÚSQUEDA Y PAGINACIÓN
+        function ejecutarBusqueda() {
+            busquedaActual = document.getElementById('inputBusqueda').value;
+            paginaActual = 0; 
+            obtenerYListar();
+        }
+
+        function limpiarBusqueda() {
+            document.getElementById('inputBusqueda').value = '';
+            busquedaActual = '';
+            paginaActual = 0;
+            obtenerYListar(); 
+        }
+
+        function cambiarPagina(direccion) {
+            paginaActual += direccion;
+            obtenerYListar();
+        }
+
+        // GUARDAR O ACTUALIZAR PRODUCTO
+        async function guardarProducto() {
+            const id = document.getElementById('idProducto').value; 
+            
+            const productoDTO = {
+                nombre: document.getElementById('nombreProducto').value,
+                categoriaId: document.getElementById('categoriaProducto').value,
+                precio: document.getElementById('precioProducto').value
+            };
+
+            const metodo = id ? 'PUT' : 'POST';
+            const url = id ? `${API_PRODUCTOS}/${id}` : API_PRODUCTOS;
+
+            const respuesta = await fetch(url, {
+                method: metodo,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(productoDTO)
+            });
+
+            if (respuesta.ok) {
+                alert(id ? 'Producto actualizado correctamente' : 'Producto creado correctamente');
+                limpiarFormulario();
+                obtenerYListar();
+            } else {
+                const error = await respuesta.json();
+                alert('Error: ' + (error.mensaje || 'Datos inválidos'));
+            }
+        }
+
+        // CARGAR DATOS AL FORMULARIO PARA EDITAR
+        function cargarParaEditar(id, nombre, categoriaId, precio) {
+            document.getElementById('idProducto').value = id;
+            document.getElementById('nombreProducto').value = nombre;
+            document.getElementById('categoriaProducto').value = categoriaId;
+            document.getElementById('precioProducto').value = precio;
+        }
+
+        // LIMPIAR EL FORMULARIO
+        function limpiarFormulario() {
+            document.getElementById('idProducto').value = '';
+            document.getElementById('nombreProducto').value = '';
+            document.getElementById('precioProducto').value = '';
+        }
+
+        // ELIMINAR PRODUCTO
+        async function eliminarProducto(id) {
+            if (confirm('¿Estás seguro de que deseas eliminar el producto ID: ' + id + '?')) {
+                const respuesta = await fetch(`${API_PRODUCTOS}/${id}`, {
+                    method: 'DELETE'
+                });
+
+                if (respuesta.ok) {
+                    alert('Producto eliminado');
+                    obtenerYListar();
+                } else {
+                    alert('Error al eliminar el producto');
+                }
+            }
+        }
+
+        // INICIALIZACIÓN
+        cargarCategorias();
+        obtenerYListar();
+    </script>
+</body>
+</html>

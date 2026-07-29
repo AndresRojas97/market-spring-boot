@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Market - Vista Pública</title>
+</head>
+<body>
+
+    <h1>Catálogo de Productos</h1>
+    <p><a href="/admin.html">Ir al Panel de Administración (Admin)</a></p>
+
+    <hr>
+    
+    <!-- Barra de Búsqueda -->
+    <div>
+        <label for="inputBusqueda"><strong>Buscar:</strong></label>
+        <input type="text" id="inputBusqueda" placeholder="Ej: Pan, Leche...">
+        <button onclick="ejecutarBusqueda()">Buscar</button>
+        <button onclick="limpiarBusqueda()">Mostrar Todos</button>
+    </div>
+    <br>
+
+    <!-- Tabla de Productos -->
+    <table border="1">
+        <thead>
+            <tr>
+                <th>Nombre</th>
+                <th>Categoría</th>
+                <th>Precio</th>
+            </tr>
+        </thead>
+        <tbody id="tablaProductos">
+        </tbody>
+    </table>
+
+    <!-- Controles de Paginación -->
+    <div style="margin-top: 15px;">
+        <button id="btnAnterior" onclick="cambiarPagina(-1)">Anterior</button>
+        <span id="infoPagina" style="margin: 0 15px;">Página 1</span>
+        <button id="btnSiguiente" onclick="cambiarPagina(1)">Siguiente</button>
+    </div>
+
+    <script>
+        const API_URL = '/productos';
+        
+        let paginaActual = 0;
+        let busquedaActual = '';
+
+        async function obtenerYListar() {
+            try {
+                let urlFinal = `${API_URL}?page=${paginaActual}&size=5`;
+                if (busquedaActual !== '') {
+                    urlFinal += `&buscar=${encodeURIComponent(busquedaActual)}`;
+                }
+
+                const respuesta = await fetch(urlFinal);
+                const datos = await respuesta.json(); // Ahora leemos la caja entera
+                
+                const productos = datos.content; // Extraemos la lista de la caja
+                
+                const tabla = document.getElementById('tablaProductos');
+                tabla.innerHTML = ''; 
+
+                productos.forEach(p => {
+                    const fila = `
+                        <tr>
+                            <td>${p.nombre}</td>
+                            <td>${p.categoriaNombre || 'Sin categoría'}</td>
+                            <td>$${p.precio}</td>
+                        </tr>
+                    `;
+                    tabla.innerHTML += fila;
+                });
+
+                // Actualizamos los controles de paginación
+                document.getElementById('infoPagina').innerText = `Página ${paginaActual + 1} de ${datos.totalPages}`;
+                document.getElementById('btnAnterior').disabled = datos.first;
+                document.getElementById('btnSiguiente').disabled = datos.last;
+
+            } catch (error) {
+                console.error("Error al obtener productos:", error);
+            }
+        }
+
+        function ejecutarBusqueda() {
+            busquedaActual = document.getElementById('inputBusqueda').value;
+            paginaActual = 0; 
+            obtenerYListar();
+        }
+
+        function limpiarBusqueda() {
+            document.getElementById('inputBusqueda').value = '';
+            busquedaActual = '';
+            paginaActual = 0;
+            obtenerYListar(); 
+        }
+
+        function cambiarPagina(direccion) {
+            paginaActual += direccion;
+            obtenerYListar();
+        }
+
+        obtenerYListar();
+    </script>
+</body>
+</html>
